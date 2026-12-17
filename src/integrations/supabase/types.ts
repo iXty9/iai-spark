@@ -26,6 +26,7 @@ export type Database = {
           timestamp: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string | null
@@ -58,6 +59,7 @@ export type Database = {
           updated_by: string | null
           value: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           key: string
@@ -97,6 +99,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           access_token_encrypted?: string | null
           company_id?: string | null
@@ -148,6 +151,7 @@ export type Database = {
           created_at: string
           webhook_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           webhook_id: string
@@ -171,6 +175,7 @@ export type Database = {
           summary: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_iat: number
           consumed_at?: string | null
@@ -205,6 +210,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -230,6 +236,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_token?: string
           created_at?: string
@@ -267,6 +274,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_message_id: string
           created_at?: string
@@ -326,6 +334,7 @@ export type Database = {
           username: string | null
           webhook_url: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           custom_webhook_auth_header_name?: string | null
@@ -395,6 +404,7 @@ export type Database = {
           user_id: string
           volume: number
         }
+        ComputedFields: never
         Insert: {
           chat_message_sound?: string | null
           created_at?: string
@@ -431,12 +441,13 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           message: string
           metadata?: Json | null
-          notification_id_extracted?: string | null
+          notification_id_extracted?: never
           read_at?: string | null
           sender?: string | null
           source?: string | null
@@ -449,7 +460,7 @@ export type Database = {
           id?: string
           message?: string
           metadata?: Json | null
-          notification_id_extracted?: string | null
+          notification_id_extracted?: never
           read_at?: string | null
           sender?: string | null
           source?: string | null
@@ -465,6 +476,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
