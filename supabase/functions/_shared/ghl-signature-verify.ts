@@ -33,13 +33,20 @@ PQe7z0cvj7aE4B+Ax1ZoZGPzpJlZtGXCsu9aTEGEnKzmsFqwcSsnw3JB31IGKAyk
 T1hhTiaCeIY/OwwwNUY2yvcCAwEAAQ==
 -----END PUBLIC KEY-----`;
 
-// GHL's Ed25519 public key for the X-GHL-Signature header (current scheme).
-// This is a PUBLIC key - safe to include in code.
-// Source: GoHighLevel Webhook Integration Guide.
+// GHL's Ed25519 public keys for the X-GHL-Signature header (current scheme).
+// These are PUBLIC keys - safe to include in code.
+// Source: HighLevel's December 2026 key-rotation notice.
+// Try the key introduced on 2026-12-21 first, then the previous key so webhooks
+// continue verifying on either side of HighLevel's cutover.
 // X-WH-Signature (RSA) is deprecated as of 2026-09-01.
-const GHL_ED25519_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+const GHL_ED25519_PUBLIC_KEY_PEMS = [
+  `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=
+-----END PUBLIC KEY-----`,
+  `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=
------END PUBLIC KEY-----`;
+-----END PUBLIC KEY-----`,
+] as const;
 
 // Replay protection: reject webhooks older than this (in milliseconds)
 const MAX_WEBHOOK_AGE_MS = 5 * 60 * 1000; // 5 minutes
@@ -110,7 +117,42 @@ function detectSignatureFormat(signature: string): "base64" | "hex" | "unknown" 
 }
 
 /**
- * Verify GHL webhook signature using RSA-SHA256
+ * Verify an Ed25519 signature against an ordered list of public keys.
+ * Exported so both the primary-key and fallback-key paths have positive tests.
+ */
+export async function verifyEd25519WithPublicKeys(
+  signature: string,
+  rawBody: string,
+  publicKeyPems: readonly string[],
+): Promise<boolean> {
+  const signatureBuffer = base64ToArrayBuffer(signature);
+  const bodyBuffer = new TextEncoder().encode(rawBody);
+
+  for (const [index, keyPem] of publicKeyPems.entries()) {
+    const publicKey = await crypto.subtle.importKey(
+      "spki",
+      pemToArrayBuffer(keyPem),
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    const isValid = await crypto.subtle.verify(
+      "Ed25519",
+      publicKey,
+      signatureBuffer,
+      bodyBuffer,
+    );
+    if (isValid) {
+      console.log(`[ghl-signature-verify] Ed25519 key ${index + 1} verified the signature`);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Verify a GHL webhook signature using Ed25519 or legacy RSA-SHA256.
  *
  * @param request - The incoming request (to extract headers)
  * @param rawBody - The raw request body string (signature is computed over this)
@@ -188,47 +230,46 @@ export async function verifyGHLSignature(
   }
 
   try {
-    const algo = usingGhlScheme
-      ? ({ name: "Ed25519" } as const)
-      : ({ name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const);
-    const keyPem = usingGhlScheme ? GHL_ED25519_PUBLIC_KEY_PEM : GHL_PUBLIC_KEY_PEM;
+    let isValid: boolean;
 
-    console.log(`[ghl-signature-verify] Importing ${algo.name} public key...`);
-    const publicKey = await crypto.subtle.importKey(
-      "spki",
-      pemToArrayBuffer(keyPem),
-      algo as AlgorithmIdentifier,
-      false,
-      ["verify"],
-    );
-    console.log("[ghl-signature-verify] Public key imported successfully");
-
-    // Detect signature format and decode accordingly
-    // (Ed25519 signatures are base64 per GHL docs; legacy may be base64 or hex)
-    const sigFormat = detectSignatureFormat(signature);
-    let signatureBuffer: ArrayBuffer;
-
-    if (!usingGhlScheme && sigFormat === "hex") {
-      console.log("[ghl-signature-verify] Decoding signature as hex");
-      signatureBuffer = hexToArrayBuffer(signature);
+    if (usingGhlScheme) {
+      isValid = await verifyEd25519WithPublicKeys(
+        signature,
+        rawBody,
+        GHL_ED25519_PUBLIC_KEY_PEMS,
+      );
     } else {
-      console.log("[ghl-signature-verify] Decoding signature as base64");
-      signatureBuffer = base64ToArrayBuffer(signature);
+      const algo = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+      console.log(`[ghl-signature-verify] Importing ${algo.name} public key...`);
+      const publicKey = await crypto.subtle.importKey(
+        "spki",
+        pemToArrayBuffer(GHL_PUBLIC_KEY_PEM),
+        algo as AlgorithmIdentifier,
+        false,
+        ["verify"],
+      );
+      console.log("[ghl-signature-verify] Public key imported successfully");
+
+      // Legacy signatures may be base64 or hex.
+      const sigFormat = detectSignatureFormat(signature);
+      const signatureBuffer = sigFormat === "hex"
+        ? hexToArrayBuffer(signature)
+        : base64ToArrayBuffer(signature);
+      console.log(`[ghl-signature-verify] Decoded signature buffer length: ${signatureBuffer.byteLength} bytes`);
+
+      isValid = await crypto.subtle.verify(
+        algo.name,
+        publicKey,
+        signatureBuffer,
+        new TextEncoder().encode(rawBody),
+      );
     }
-    console.log(`[ghl-signature-verify] Decoded signature buffer length: ${signatureBuffer.byteLength} bytes`);
-
-    // Encode the raw body as bytes
-    const bodyBuffer = new TextEncoder().encode(rawBody);
-
-    // Verify the signature
-    const isValid = await crypto.subtle.verify(algo.name, publicKey, signatureBuffer, bodyBuffer);
-
 
     if (isValid) {
       console.log("[ghl-signature-verify] Signature verified successfully");
       return { valid: true };
     } else {
-      console.warn("[ghl-signature-verify] Signature verification failed");
+      console.warn("[ghl-signature-verify] Signature verification failed against all configured keys");
       return { valid: false, error: "Invalid signature" };
     }
   } catch (error) {

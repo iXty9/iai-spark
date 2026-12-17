@@ -1,11 +1,14 @@
 import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
-import { verifyGHLSignature } from "./ghl-signature-verify.ts";
+import {
+  verifyEd25519WithPublicKeys,
+  verifyGHLSignature,
+} from "./ghl-signature-verify.ts";
 
 function toBase64(buf: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buf)));
 }
 
-async function signEd25519(body: string) {
+async function createEd25519Credential(body: string) {
   const keyPair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
     "sign",
     "verify",
@@ -15,7 +18,15 @@ async function signEd25519(body: string) {
     keyPair.privateKey,
     new TextEncoder().encode(body),
   );
-  return toBase64(sig);
+  const publicKey = await crypto.subtle.exportKey("spki", keyPair.publicKey);
+  return {
+    signature: toBase64(sig),
+    publicKeyPem: `-----BEGIN PUBLIC KEY-----\n${toBase64(publicKey)}\n-----END PUBLIC KEY-----`,
+  };
+}
+
+async function signEd25519(body: string) {
+  return (await createEd25519Credential(body)).signature;
 }
 
 const body = JSON.stringify({ type: "INSTALL", timestamp: new Date().toISOString() });
@@ -80,4 +91,26 @@ Deno.test("stale timestamp is rejected before crypto", async () => {
   const result = await verifyGHLSignature(req, oldBody, false);
   assertEquals(result.valid, false);
   assertEquals(result.error, "Webhook timestamp too old (replay protection)");
+});
+
+Deno.test("new Ed25519 public key verifies a valid signature", async () => {
+  const newKey = await createEd25519Credential(body);
+  const previousKey = await createEd25519Credential(body);
+  const valid = await verifyEd25519WithPublicKeys(
+    newKey.signature,
+    body,
+    [newKey.publicKeyPem, previousKey.publicKeyPem],
+  );
+  assertEquals(valid, true);
+});
+
+Deno.test("previous Ed25519 public key verifies through fallback", async () => {
+  const newKey = await createEd25519Credential(body);
+  const previousKey = await createEd25519Credential(body);
+  const valid = await verifyEd25519WithPublicKeys(
+    previousKey.signature,
+    body,
+    [newKey.publicKeyPem, previousKey.publicKeyPem],
+  );
+  assertEquals(valid, true);
 });
