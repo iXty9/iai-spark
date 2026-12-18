@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] React Router CVE-2026-139998: v6.30.6 update checked, but official advisory still flags v6; resolving requires v7.18.3 or later — waiting on approval for major upgrade and navigation checks
 - [x] Switch HighLevel notifications to CMS v2 (verified with live test)
 - [x] Hermes + IT Helper doors in CMS v2 ("📢 App iXty9 CMS v2 — Agent doors", published); hermes-chat sends signed note
 - [ ] Point Hermes and IT Helper at the new door addresses — waiting on user (configured outside iai-spark)
