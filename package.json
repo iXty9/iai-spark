@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "overrides": {
+    "cross-spawn": "^7.1.2",
     "mdast-util-to-hast": "^13.2.1"
   },
   "dependencies": {
